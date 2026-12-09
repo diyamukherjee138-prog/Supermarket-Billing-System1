@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Attendance Planner</title>
+<meta name="claude:search" content="A smart attendance calculator for students. Add subjects, enter classes held and attended, and see the current percentage, how many classes you can still skip, or how many you must attend to reach your target. Looks like a clean tracker with progress bars.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f3f5f2;--surface:#fff;--ink:#17231d;--muted:#5d6b63;--line:#d9dfda;--ok:#1f7a4d;--warn:#b7791f;--bad:#b3362e;--accent:#1d3b2f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101712;--surface:#18221b;--ink:#e8efe9;--muted:#9aa89f;--line:#2a372e;--ok:#4cc38a;--warn:#e0a94a;--bad:#ef6b61;--accent:#8fd1ae;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101712;--surface:#18221b;--ink:#e8efe9;--muted:#9aa89f;--line:#2a372e;--ok:#4cc38a;--warn:#e0a94a;--bad:#ef6b61;--accent:#8fd1ae;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;line-height:1.45}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:1.9rem;margin:8px 0 4px;color:var(--accent)}
+.sub{color:var(--muted);margin:0 0 18px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px}
+label{font-size:.85rem;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%}
+input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{font:inherit;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:var(--surface);border-radius:6px;padding:8px 14px}
+button.ghost{background:transparent;color:var(--accent)}
+button.sm{padding:6px 10px;font-size:.9rem}
+.target{width:110px}.name{flex:1;min-width:160px}
+.sum{display:flex;gap:10px;margin-bottom:16px}
+.sum div{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
+.sum b{display:block;font-size:1.5rem}
+.sum span{font-size:.85rem;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.top h2{margin:0;font-size:1.1rem}
+.pct{font-size:1.4rem;font-weight:700}
+.track{position:relative;height:10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;margin:10px 0}
+.fill{height:100%;border-radius:5px}
+.mark{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.msg{margin:6px 0 10px;font-weight:600}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.fine{color:var(--muted);font-size:.85rem}
+.empty{text-align:center;color:var(--muted);padding:28px 10px}
+.nums{display:flex;gap:8px;margin:8px 0}.nums label{flex:1}
+</style>
+</head>
+<body>
+<main>
+<h1>Attendance Planner</h1>
+<p class="sub">Track each subject, see where you stand, and know exactly how many classes you can skip or must attend.</p>
+
+<div class="bar">
+  <label class="name">Subject name<input id="nm" placeholder="e.g. Engineering Mathematics"></label>
+  <label class="target">Target %<input id="tg" type="number" min="1" max="100" value="75"></label>
+  <button id="add">Add subject</button>
+</div>
+
+<div class="sum" id="sum"></div>
+<div id="list"></div>
+<p class="fine">Formula: attendance = attended ÷ held. Skippable = floor(attended ÷ target − held). Needed = ceil((target × held − attended) ÷ (1 − target)). Data is saved in this browser only.</p>
+</main>
+<script>
+var subs=[];
+try{subs=JSON.parse(localStorage.getItem('attPlanner')||'[]')}catch(e){subs=[]}
+function save(){try{localStorage.setItem('attPlanner',JSON.stringify(subs))}catch(e){}}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function calc(s){
+  var t=s.target/100,h=s.held,a=s.att,p=h?a/h*100:0,skip=0,need=0;
+  if(t>=1){skip=0;need=h-a}
+  else{skip=Math.max(0,Math.floor(a/t-h+1e-9));need=Math.max(0,Math.ceil((t*h-a)/(1-t)-1e-9))}
+  var msg,cls;
+  if(h===0){msg='No classes recorded yet.';cls='warn'}
+  else if(p>=s.target){cls=skip>0?'ok':'warn';msg=skip>0?'Safe. You can skip '+skip+' more class'+(skip>1?'es':'')+' and stay at '+s.target+'%.':'On the edge. Missing the next class drops you below '+s.target+'%.'}
+  else{cls='bad';msg='Short. Attend the next '+need+' class'+(need>1?'es':'')+' in a row to reach '+s.target+'%.'}
+  return{p:p,msg:msg,cls:cls}
+}
+function render(){
+  var L=document.getElementById('list'),S=document.getElementById('sum');
+  if(!subs.length){L.innerHTML='<div class="card empty">No subjects yet. Add one above to see your attendance status.</div>';S.innerHTML='';return}
+  var H=0,A=0,low=0;
+  L.innerHTML=subs.map(function(s,i){
+    var r=calc(s);H+=s.held;A+=s.att;if(s.held&&r.p<s.target)low++;
+    var col=r.cls==='ok'?'var(--ok)':r.cls==='warn'?'var(--warn)':'var(--bad)';
+    return '<div class="card"><div class="top"><h2>'+esc(s.name)+'</h2><span class="pct '+r.cls+'">'+r.p.toFixed(1)+'%</span></div>'+
+    '<div class="track"><div class="fill" style="width:'+Math.min(100,r.p)+'%;background:'+col+'"></div><div class="mark" style="left:'+s.target+'%" title="Target"></div></div>'+
+    '<div class="msg '+r.cls+'">'+r.msg+'</div>'+
+    '<div class="nums"><label>Held<input type="number" min="0" value="'+s.held+'" data-i="'+i+'" data-k="held"></label><label>Attended<input type="number" min="0" value="'+s.att+'" data-i="'+i+'" data-k="att"></label><label>Target %<input type="number" min="1" max="100" value="'+s.target+'" data-i="'+i+'" data-k="target"></label></div>'+
+    '<div class="row"><button class="sm" data-act="p" data-i="'+i+'">Present</button><button class="sm ghost" data-act="a" data-i="'+i+'">Absent</button><button class="sm ghost" data-act="d" data-i="'+i+'">Delete</button></div></div>'
+  }).join('');
+  var tp=H?(A/H*100):0;
+  S.innerHTML='<div><b>'+tp.toFixed(1)+'%</b><span>Overall</span></div><div><b>'+subs.length+'</b><span>Subjects</span></div><div><b class="'+(low?'bad':'ok')+'">'+low+'</b><span>Below target</span></div>';
+}
+document.getElementById('add').onclick=function(){
+  var n=document.getElementById('nm'),t=+document.getElementById('tg').value||75;
+  if(!n.value.trim()){n.focus();return}
+  subs.push({name:n.value.trim(),held:0,att:0,target:Math.min(100,Math.max(1,t))});
+  n.value='';save();render()
+};
+document.getElementById('nm').addEventListener('keydown',function(e){if(e.key==='Enter')document.getElementById('add').click()});
+var list=document.getElementById('list');
+list.addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  var i=+b.dataset.i,s=subs[i];
+  if(b.dataset.act==='p'){s.held++;s.att++}
+  else if(b.dataset.act==='a'){s.held++}
+  else if(b.dataset.act==='d'){subs.splice(i,1)}
+  save();render()
+});
+list.addEventListener('change',function(e){
+  var el=e.target,i=el.dataset.i,k=el.dataset.k;if(i===undefined)return;
+  var s=subs[i],v=Math.max(0,Math.floor(+el.value||0));
+  if(k==='target')s.target=Math.min(100,Math.max(1,v||75));else s[k]=v;
+  if(s.att>s.held){if(k==='att')s.held=s.att;else s.att=s.held}
+  save();render()
+});
+render();
+</script>
+</body>
+</html>
